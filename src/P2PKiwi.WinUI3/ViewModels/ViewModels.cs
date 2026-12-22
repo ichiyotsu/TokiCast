@@ -266,7 +266,7 @@ public sealed class SessionViewModel : ViewModelBase
         }
         else
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "TokiCast");
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "TokiCastTest");
             var file = Path.Combine(folder, $"{_sessions.Current?.RoomId ?? "session"}-{DateTime.Now:yyyyMMdd-HHmmss}.h264");
             await _rtc.StartRecordingAsync(file);
             IsRecording = true;

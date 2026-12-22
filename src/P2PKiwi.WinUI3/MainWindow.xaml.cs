@@ -14,7 +14,7 @@ public sealed partial class MainWindow : Window
         // UI 不变：只做 Win10 能运行的适配，布局 / 配色 / 导航都不改。
         // Win11 用 Mica，Win10（1809+）Mica 不可用，自动回退 Acrylic，
         // 再低则用纯色底；标题栏扩展只在支持的系统上开。
-        Title = "TokiCast";
+        Title = "TokiCastTest";
         var appWindow = AppWindow;
         appWindow.Resize(new Windows.Graphics.SizeInt32(1120, 720));
         WindowsCompat.ApplyWindowBackdrop(this);

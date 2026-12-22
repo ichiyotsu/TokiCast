@@ -40,7 +40,7 @@ public static class AppSettings
 {
     // 本地数据目录：设置 + 最近会话都放这里。
     internal static string AppDataFolder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TokiCast");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TokiCastTest");
 
     private const string SettingsFileName = "settings.json";
 

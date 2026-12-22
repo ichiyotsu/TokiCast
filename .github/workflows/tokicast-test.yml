@@ -1,0 +1,55 @@
+name: TokiCastTest verified prerelease
+on:
+  push:
+    branches: [TokiCastTest]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: microsoft/setup-msbuild@v2
+      - name: Signaling tests
+        run: dotnet run --project tests/SignalingSmoke
+      - name: Publish self-contained preview
+        run: dotnet publish src/P2PKiwi.WinUI3/P2PKiwi.WinUI3.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true
+      - name: Build independent installer and install
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $publish = Get-ChildItem -Recurse -Filter P2PKiwi.WinUI3.exe src/P2PKiwi.WinUI3/bin | Where-Object { $_.DirectoryName -match '\\publish$' } | Select-Object -First 1
+          if (!$publish) { throw 'Publish output missing' }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path -LiteralPath $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -ne 0) { throw 'Inno Setup unavailable' } }
+          $output = Join-Path $env:RUNNER_TEMP 'tokicast-release'
+          New-Item -ItemType Directory -Path $output -Force | Out-Null
+          & $iscc "/DPublishDir=$($publish.DirectoryName)" '/DAppVersion=Test.1' '/DOutputBaseName=TokiCastTest.1' "/O$output" windows/installer/tokicast-test.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+          $installer = Join-Path $output 'TokiCastTest.1.exe'
+          $installation = Join-Path $env:RUNNER_TEMP 'TokiCastTest installed'
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  TokiCastTest.1.exe" | Set-Content -Encoding ascii (Join-Path $output 'SHA256SUMS.txt')
+          $setup = Start-Process $installer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS',('/DIR="' + $installation + '"')) -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Setup exited $($setup.ExitCode)" }
+          $exe = Join-Path $installation 'P2PKiwi.WinUI3.exe'
+          $p = Start-Process $exe -WorkingDirectory $installation -PassThru
+          try {
+            $limit = (Get-Date).AddSeconds(30)
+            do { Start-Sleep 1; $p.Refresh() } until ($p.HasExited -or $p.MainWindowHandle -ne 0 -or (Get-Date) -gt $limit)
+            if ($p.HasExited -or $p.MainWindowHandle -eq 0 -or $p.MainWindowTitle -ne 'TokiCastTest') { throw "Unexpected window: $($p.MainWindowTitle)" }
+            if ($hash -ne (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Installer hash changed' }
+            Write-Output "Installed and launched $($p.MainWindowTitle) · SHA256 $hash"
+          } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id } }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TokiCastTest.1-verified
+          path: ${{ runner.temp }}/tokicast-release/*
+          if-no-files-found: error
+          retention-days: 7

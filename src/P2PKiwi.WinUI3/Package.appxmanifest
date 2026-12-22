@@ -5,7 +5,7 @@
   xmlns:uap6="http://schemas.microsoft.com/appx/manifest/uap/windows10/6"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap6 rescap">
-  <Identity Name="P2PKiwi.WinUI3" Publisher="CN=Ichiyotsu" Version="0.1.5.0" />
+  <Identity Name="Ichiyotsu.TokiCastTest" Publisher="CN=Ichiyotsu" Version="0.1.7.0" />
   <Properties>
     <DisplayName>TokiCast</DisplayName>
     <PublisherDisplayName>Ichiyotsu</PublisherDisplayName>
@@ -20,7 +20,7 @@
   </Resources>
   <Applications>
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
-      <uap:VisualElements DisplayName="TokiCast" Description="P2P 投屏与远程控制，无账号，点对点直连" BackgroundColor="transparent"
+      <uap:VisualElements DisplayName="TokiCastTest" Description="TokiCast Windows 测试版" BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
     </Application>
   </Applications>
