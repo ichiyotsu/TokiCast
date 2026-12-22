@@ -34,6 +34,9 @@ internal static class LocalTransportSmoke
         var fromHost = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var fromGuest = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var cursor = new TaskCompletionSource<(double,double)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mediaErrors = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        host.ErrorOccurred += error => mediaErrors.Enqueue(error);
+        guest.ErrorOccurred += error => mediaErrors.Enqueue(error);
         guest.ChatMessageReceived += message => fromHost.TrySetResult(message.Text);
         host.ChatMessageReceived += message => fromGuest.TrySetResult(message.Text);
         guest.RemoteCursorReceived += (_, _, x, y) => cursor.TrySetResult((x, y));
@@ -61,8 +64,11 @@ internal static class LocalTransportSmoke
                 throw new InvalidOperationException("Synthetic messages or cursor data were not exchanged correctly.");
             if (video)
             {
-                host.SendSyntheticFrame();
-                if (await frame.Task.WaitAsync(TimeSpan.FromSeconds(10)) != (96,64,96*64*4))
+                var submitted = await host.SendSyntheticFrameAsync();
+                if (submitted == 0) throw new InvalidOperationException("The synthetic H.264 encoder yielded no frame.");
+                if (await Task.WhenAny(frame.Task, Task.Delay(10000)) != frame.Task)
+                    throw new InvalidOperationException($"H.264 frame absent after {submitted} sent and {guest.ReceivedVideoPackets} RTP frames received. {string.Join("; ", mediaErrors)}");
+                if (await frame.Task != (96,64,96*64*4))
                     throw new InvalidOperationException("Synthetic H.264 frame had invalid dimensions.");
             }
         }

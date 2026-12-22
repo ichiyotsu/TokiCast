@@ -53,6 +53,9 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     private WindowsAudioEndPoint? _audio;
     private FFmpegVideoEndPoint? _videoSink;
     private int _videoFailureReported;
+#if DEBUG
+    internal int ReceivedVideoPackets { get; private set; }
+#endif
     private ScreenCaptureVideoSource? _screenSource;
     private RTCDataChannel? _chatChannel;
     private RTCDataChannel? _cursorChannel;
@@ -290,7 +293,9 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
         };
         _pc.OnVideoFormatsNegotiated += formats =>
         {
-            if (formats.Count > 0) _screenSource?.SetVideoSourceFormat(formats[0]);
+            if (formats.Count == 0) return;
+            _screenSource?.SetVideoSourceFormat(formats[0]);
+            _videoSink?.SetVideoSinkFormat(formats[0]);
         };
 
         if (_localDataOnly && !_syntheticVideo) return;
@@ -377,10 +382,18 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     private void SetupVideoReceive()
     {
         EnsureFFmpegRootPath();
-        try { _videoSink = new FFmpegVideoEndPoint(new Dictionary<string, string>()); }
+        try
+        {
+            _videoSink = new FFmpegVideoEndPoint(new Dictionary<string, string>());
+            // The endpoint decodes with its selected sink format, not the GotVideoFrame argument.
+            _videoSink.SetVideoSinkFormat(H264Format);
+        }
         catch (Exception ex) { ErrorOccurred?.Invoke($"无法加载视频解码器：{ex.Message}"); return; }
         _pc!.OnVideoFrameReceived += (remote, timestamp, payload, format) =>
         {
+#if DEBUG
+            ReceivedVideoPackets++;
+#endif
             try { _videoSink?.GotVideoFrame(remote, timestamp, payload, format); }
             catch (Exception ex)
             {
@@ -578,18 +591,21 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     }
 
 #if DEBUG
-    internal void SendSyntheticFrame()
+    internal async Task<int> SendSyntheticFrameAsync()
     {
-        if (!_syntheticSender || !IsConnected || _pc == null) return;
+        if (!_syntheticSender || !IsConnected || _pc == null) return 0;
+        var submitted = 0;
         var encoder = CreateVideoEncoder();
         var pixels = new byte[96 * 64 * 3];
         for (var i = 0; i < pixels.Length; i += 3) { pixels[i] = 32; pixels[i + 1] = 176; pixels[i + 2] = 72; }
         for (var i = 0; i < 12; i++)
         {
             var payload = encoder.EncodeVideo(96, 64, pixels, VideoPixelFormatsEnum.Bgr, VideoCodecsEnum.H264);
-            if (payload?.Length > 0) _pc.SendVideo(3000, payload);
+            if (payload?.Length > 0) { _pc.SendVideo(3000, payload); submitted++; }
+            await Task.Delay(33);
         }
         (encoder as IDisposable)?.Dispose();
+        return submitted;
     }
 #endif
 
