@@ -1,0 +1,42 @@
+name: Publish verified TokiCastTest.1
+on:
+  push:
+    branches: [release-staging/tokicast-test1]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TokiCastTest.1-verified
+          path: release
+          run-id: 50997868620
+          github-token: ${{ github.token }}
+      - name: Verify source run and publish prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repository="$GITHUB_REPOSITORY"
+          commit="afbac5534c9b1dcdea6a7c23ec6e90414e296aac"
+          test "$(gh api "repos/$repository/actions/runs/50997868620" --jq '.head_sha + ":" + .conclusion')" = "$commit:success"
+          ( cd release && sha256sum -c SHA256SUMS.txt )
+          tag="Test.1"
+          if gh release view "$tag" --repo "$repository" >/dev/null 2>&1; then echo "::error::Tag already has a release"; exit 1; fi
+          gh release create "$tag" release/TokiCastTest.1.exe release/SHA256SUMS.txt --repo "$repository" --target "$commit" --title "$tag" --prerelease --draft --latest=false --notes '测试版安装包，可能包含恶性Bug。请谨慎下载体验，还是建议安装常规更新版本哦。
+
+          Windows x64；不含 FFmpeg。屏幕视频需要 FFmpeg 7.1 共享库；可从 [上游构建](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-07-31-14-10) 取得 win64-gpl-shared-7.1 ZIP，将 avcodec-61.dll、avformat-61.dll、avutil-59.dll、swscale-8.dll 与 swresample-5.dll 放在应用 EXE 同目录。未实测两台设备的实际画面和音频。'
+          release_id="$(gh api "repos/$repository/releases/tags/$tag" --jq .id 2>/dev/null || true)"
+          if [ -z "$release_id" ]; then release_id="$(gh api "repos/$repository/releases?per_page=100" --jq '.[] | select(.tag_name=="Test.1" and .draft==true) | .id')"; fi
+          test -n "$release_id"
+          for f in TokiCastTest.1.exe SHA256SUMS.txt; do
+            sha="$(sha256sum "release/$f" | cut -d' ' -f1)"
+            remote="$(gh api "repos/$repository/releases/$release_id/assets" --jq ".[] | select(.name==\"$f\") | .digest")"
+            test "$remote" = "sha256:$sha"
+          done
+          gh release edit "$tag" --repo "$repository" --draft=false --prerelease --latest=false
+          gh release view "$tag" --repo "$repository" --json url,isPrerelease,isDraft
