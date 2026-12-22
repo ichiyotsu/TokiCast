@@ -38,7 +38,31 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+#if DEBUG
+        var resultPath = Environment.GetEnvironmentVariable("TOKICAST_CI_LOCAL_DATA_RESULT");
+        if (!string.IsNullOrWhiteSpace(resultPath))
+        {
+            _ = RunLocalDataTestAsync(resultPath);
+            return;
+        }
+#endif
         MainWindow = new MainWindow();
         MainWindow.Activate();
     }
+#if DEBUG
+    private async Task RunLocalDataTestAsync(string path)
+    {
+        try
+        {
+            await Services.LocalTransportSmoke.RunAsync().WaitAsync(TimeSpan.FromSeconds(45));
+            System.IO.File.WriteAllText(path, "PASS: two peers, offer/answer, chat both ways, cursor, closure");
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            System.IO.File.WriteAllText(path, "FAIL: " + ex);
+            Environment.Exit(1);
+        }
+    }
+#endif
 }

@@ -30,3 +30,14 @@ jobs:
             if ($process.HasExited -or $process.MainWindowHandle -eq 0) { throw 'Desktop main window did not start' }
             Write-Output "TokiCast main window started: $($process.MainWindowTitle)"
           } finally { if (!$process.HasExited) { Stop-Process -Id $process.Id } }
+      - name: Same-service two-peer local transport smoke
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src/P2PKiwi.WinUI3/bin -Recurse -Filter P2PKiwi.WinUI3.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $env:TOKICAST_CI_LOCAL_DATA_RESULT = Join-Path $env:RUNNER_TEMP 'local-data-result.txt'
+          $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
+          try {
+            if (!$process.WaitForExit(60000)) { throw 'Local transport test timed out' }
+            Get-Content $env:TOKICAST_CI_LOCAL_DATA_RESULT
+            if ($process.ExitCode -ne 0) { throw 'Local transport test failed' }
+          } finally { if (!$process.HasExited) { Stop-Process -Id $process.Id } }

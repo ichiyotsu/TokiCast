@@ -60,6 +60,7 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     private string? _roomId;
     private bool _micMuted;
     private bool _closed;
+    private readonly bool _localDataOnly;
 
     public bool IsConnected { get; private set; }
     public bool IsMicMuted => _micMuted;
@@ -78,11 +79,21 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
         _iceServers = IceServersFromSettings();
     }
 
+#if DEBUG
+    internal SIPSorceryWebRtcService(bool localDataOnly)
+    {
+        if (!localDataOnly) throw new ArgumentException(nameof(localDataOnly));
+        _localDataOnly = true;
+        _iceServers = new List<RTCIceServer>();
+    }
+#endif
+
     /// <summary>主持方：建连接 + offer，返回含 offer 的邀请链接（已自动等 ICE 收集完成，非 trickle）。</summary>
     public async Task<string> CreateOfferAsync(string roomId, GraphicsCaptureItem? captureItem)
     {
         _roomId = roomId;
         CreatePeerConnection(isHost: true);
+        await CreateChannelsAsync();
         if (captureItem != null)
         {
             try
@@ -125,7 +136,8 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     {
         if (_pc == null)
             throw new InvalidOperationException("没有正在等待的分享，先点「开始分享」。");
-        var (_, kind, sdp) = SdpLink.Parse(answerLink);
+        var (roomId, kind, sdp) = SdpLink.Parse(answerLink);
+        if (roomId != _roomId) throw new FormatException("回执不属于当前会话。");
         if (kind != "a")
             throw new InvalidOperationException("这不是一条 answer 链接（缺少 #a= 的部分）。");
         var result = _pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.answer, sdp = sdp });
@@ -138,7 +150,7 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     {
         if (_chatChannel?.readyState == RTCDataChannelState.open)
         {
-            var json = JsonSerializer.Serialize(new WireChatMessage("chat", AppSettings.Current.UserName, text, DateTime.Now), CamelCaseJson);
+            var json = JsonSerializer.Serialize(new WireChatMessage("chat", _localDataOnly ? "CI" : AppSettings.Current.UserName, text, DateTime.Now), CamelCaseJson);
             _chatChannel.send(json);
         }
         return Task.CompletedTask;
@@ -148,7 +160,7 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     {
         if (_cursorChannel?.readyState == RTCDataChannelState.open)
         {
-            var json = JsonSerializer.Serialize(new WireCursorMessage("cursor", AppSettings.Current.UserName, x, y), CamelCaseJson);
+            var json = JsonSerializer.Serialize(new WireCursorMessage("cursor", _localDataOnly ? "CI" : AppSettings.Current.UserName, x, y), CamelCaseJson);
             _cursorChannel.send(json);
         }
         return Task.CompletedTask;
@@ -259,6 +271,8 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
             if (formats.Count > 0) _screenSource?.SetVideoSourceFormat(formats[0]);
         };
 
+        if (_localDataOnly) return;
+
         // 音轨双向；视频轨：主持方只发，加入方只收。
         _pc.addTrack(new MediaStreamTrack(new List<AudioFormat> { OpusFormat }, MediaStreamStatusEnum.SendRecv));
         _pc.addTrack(new MediaStreamTrack(new List<VideoFormat> { H264Format },
@@ -267,11 +281,6 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
         SetupAudio();
         SetupVideoReceive();
 
-        if (isHost)
-        {
-            // 主持方先建 channel（SDP 里要有 m=application 段）；加入方从 ondatachannel 收。
-            _ = CreateChannelsAsync();
-        }
     }
 
     private async Task CreateChannelsAsync()
@@ -286,6 +295,7 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
         catch (Exception ex)
         {
             ErrorOccurred?.Invoke($"DataChannel 创建失败：{ex.Message}");
+            throw;
         }
     }
 
