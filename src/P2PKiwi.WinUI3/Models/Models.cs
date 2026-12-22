@@ -1,6 +1,6 @@
 using Windows.Graphics.Capture;
 
-namespace P2PKiwi.WinUI3.Models;
+namespace TokiCast.WinUI3.Models;
 
 public sealed record Participant(string Id, string Name, bool IsHost) : System.ComponentModel.INotifyPropertyChanged
 {

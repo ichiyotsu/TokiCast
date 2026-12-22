@@ -1,9 +1,9 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using P2PKiwi.WinUI3.Views;
+using TokiCast.WinUI3.Views;
 
-namespace P2PKiwi.WinUI3;
+namespace TokiCast.WinUI3;
 
 public sealed partial class MainWindow : Window
 {

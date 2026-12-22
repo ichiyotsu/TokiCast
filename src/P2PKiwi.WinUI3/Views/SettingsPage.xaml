@@ -1,5 +1,5 @@
 <Page
-    x:Class="P2PKiwi.WinUI3.Views.SettingsPage"
+    x:Class="TokiCast.WinUI3.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Microsoft.UI.Xaml.Controls"
@@ -9,24 +9,24 @@
             <!-- 基本：对照原版设置页“基本” -->
             <controls:TabViewItem Header="基本" IsClosable="False">
                 <ScrollViewer Padding="16">
-                    <StackPanel Spacing="12" Width="600" HorizontalAlignment="Left">
-                        <TextBox x:Name="UserNameBox" Header="用户名" Text="Kiwi" />
+                    <StackPanel Spacing="12" MaxWidth="600" HorizontalAlignment="Stretch">
+                        <TextBox x:Name="UserNameBox" Header="用户名" Text="TokiCast 用户" />
                         <TextBox x:Name="ForegroundBox" Header="前景色" Text="#ffffff"
                                  TextChanged="ForegroundBox_TextChanged" />
                         <Border x:Name="ForegroundPreview" Width="48" Height="24" CornerRadius="4"
                                 HorizontalAlignment="Left" Background="White" />
-                        <TextBox x:Name="BackgroundBox" Header="背景色（未实现）" Text="#0099ff"
+                        <TextBox x:Name="BackgroundBox" Visibility="Collapsed" Header="背景色（未实现）" Text="#0099ff"
                                  TextChanged="BackgroundBox_TextChanged" IsEnabled="False" />
                         <Border x:Name="BackgroundPreview" Width="48" Height="24" CornerRadius="4"
                                 HorizontalAlignment="Left" Background="#0099ff" />
-                        <TextBlock Text="背景色暂未实现，改了不生效。"
+                        <TextBlock Text="背景色暂未实现，改了不生效。" Visibility="Collapsed"
                                    TextWrapping="Wrap" FontSize="12"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <ComboBox x:Name="LanguageBox" Header="语言（未实现）" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="False">
+                        <ComboBox x:Name="LanguageBox" Visibility="Collapsed" Header="语言（未实现）" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="False">
                             <x:String>zh</x:String>
                             <x:String>en</x:String>
                         </ComboBox>
-                        <TextBlock Text="语言切换暂未实现，全站目前只有中文。"
+                        <TextBlock Text="语言切换暂未实现，全站目前只有中文。" Visibility="Collapsed"
                                    TextWrapping="Wrap" FontSize="12"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <Button Content="保存" Style="{StaticResource AccentButtonStyle}" Click="Save_Click" />
@@ -38,7 +38,7 @@
             <!-- 媒体：对照原版设置页“媒体”，加上本版的画面设置 -->
             <controls:TabViewItem Header="媒体" IsClosable="False">
                 <ScrollViewer Padding="16">
-                    <StackPanel Spacing="12" Width="600" HorizontalAlignment="Left">
+                    <StackPanel Spacing="12" MaxWidth="600" HorizontalAlignment="Stretch">
                         <ComboBox x:Name="CameraBox" Header="摄像头" HorizontalAlignment="Stretch">
                             <x:String>系统默认</x:String>
                         </ComboBox>
@@ -65,11 +65,11 @@
             <!-- 高级：对照原版设置页“高级” -->
             <controls:TabViewItem Header="高级" IsClosable="False">
                 <ScrollViewer Padding="16">
-                    <StackPanel Spacing="12" Width="600" HorizontalAlignment="Left">
-                        <CheckBox x:Name="BonjourBox" Content="启用 Bonjour（可选联系人服务器，未实现）" IsEnabled="False" />
-                        <TextBox x:Name="BonjourUrlBox" Header="Bonjour 服务器 URL（未实现）"
-                                 Text="https://bonjour.p2p.kiwi" IsEnabled="False" />
-                        <CheckBox x:Name="DebugLogBox" Content="启用调试日志（未实现）" IsEnabled="False" />
+                    <StackPanel Spacing="12" MaxWidth="600" HorizontalAlignment="Stretch">
+                        <CheckBox x:Name="BonjourBox" Visibility="Collapsed" Content="启用 Bonjour（可选联系人服务器，未实现）" IsEnabled="False" />
+                        <TextBox x:Name="BonjourUrlBox" Visibility="Collapsed" Header="Bonjour 服务器 URL（未实现）"
+                                 Text="" IsEnabled="False" />
+                        <CheckBox x:Name="DebugLogBox" Visibility="Collapsed" Content="启用调试日志（未实现）" IsEnabled="False" />
                         <CheckBox x:Name="E2eeBox" Content="端到端加密" IsChecked="True" />
                         <CheckBox x:Name="SFrameBox" Content="加密媒体（SFrame）" IsChecked="True" />
                         <TextBox x:Name="StunTurnBox" Header="STUN/TURN 服务器（每行一个地址或 JSON 对象）"

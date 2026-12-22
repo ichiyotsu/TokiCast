@@ -5,7 +5,7 @@ using System.Text.Json;
 using FFmpeg.AutoGen;
 using Microsoft.Graphics.Canvas;
 using NAudio.Wave;
-using P2PKiwi.WinUI3.Models;
+using TokiCast.WinUI3.Models;
 using SIPSorcery.Media;
 using SIPSorcery.Net;
 using SIPSorceryMedia.Abstractions;
@@ -15,7 +15,7 @@ using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX;
 using WinRT.Interop;
 
-namespace P2PKiwi.WinUI3.Services;
+namespace TokiCast.WinUI3.Services;
 
 /// <summary>点对点连接状态（SIPSorcery 状态的简化映射，UI 只看这个）。</summary>
 public enum PeerConnectionState
@@ -33,61 +33,6 @@ public enum PeerConnectionState
 /// 放进链接 fragment（#o= / #a=），fragment 不会发到服务器。
 /// Phase 0 实测：offer 约 1 KB，压缩后 payload 约 650 字符。
 /// </summary>
-public static class SdpLink
-{
-    public static string Encode(string sdp)
-    {
-        var bytes = Encoding.UTF8.GetBytes(sdp);
-        using var ms = new MemoryStream();
-        using (var ds = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true))
-            ds.Write(bytes, 0, bytes.Length);
-        return Convert.ToBase64String(ms.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-    }
-
-    public static string Decode(string payload)
-    {
-        var b64 = payload.Replace('-', '+').Replace('_', '/');
-        switch (b64.Length % 4)
-        {
-            case 2: b64 += "=="; break;
-            case 3: b64 += "="; break;
-        }
-        var bytes = Convert.FromBase64String(b64);
-        using var ms = new MemoryStream(bytes);
-        using var ds = new DeflateStream(ms, CompressionMode.Decompress);
-        using var outMs = new MemoryStream();
-        ds.CopyTo(outMs);
-        return Encoding.UTF8.GetString(outMs.ToArray());
-    }
-
-    public static string BuildOfferLink(string roomId, string sdp) => $"https://p2p.kiwi/session/{roomId}#o={Encode(sdp)}";
-    public static string BuildAnswerLink(string roomId, string sdp) => $"https://p2p.kiwi/session/{roomId}#a={Encode(sdp)}";
-
-    /// <summary>解析邀请链接，返回 (房间码, o=offer / a=answer, SDP 明文)。只有 8 位码、没有 fragment 时抛错。</summary>
-    public static (string RoomId, string Kind, string Sdp) Parse(string link)
-    {
-        var trimmed = link.Trim();
-        var hash = trimmed.IndexOf('#');
-        if (hash < 0)
-            throw new InvalidOperationException("这条链接里没有连接信息（只有房间码）。请贴主持人发的完整邀请链接。");
-        var fragment = trimmed[(hash + 1)..];
-        var eq = fragment.IndexOf('=');
-        if (eq < 0)
-            throw new InvalidOperationException("这条链接格式不对，请重新复制主持人发的完整邀请链接。");
-        var kind = fragment[..eq];
-        if (kind != "o" && kind != "a")
-            throw new InvalidOperationException("这条链接格式不对（应为 #o= 或 #a= 开头）。");
-        string roomId = "";
-        var sessionIdx = trimmed.IndexOf("session/", StringComparison.OrdinalIgnoreCase);
-        if (sessionIdx >= 0)
-        {
-            var rest = trimmed[(sessionIdx + "session/".Length)..];
-            var end = rest.IndexOfAny(new[] { '#', '/', '?', ' ' });
-            roomId = end >= 0 ? rest[..end] : rest;
-        }
-        return (roomId, kind, Decode(fragment[(eq + 1)..]));
-    }
-}
 
 /// <summary>
 /// SIPSorcery 真 P2P 实现（1 对 1；架构按 mesh 留了 peer 映射的口子，0.1.3 先跑 1 对 1）。

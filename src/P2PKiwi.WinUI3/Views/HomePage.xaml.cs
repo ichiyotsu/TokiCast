@@ -1,11 +1,11 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using P2PKiwi.WinUI3.Services;
-using P2PKiwi.WinUI3.ViewModels;
+using TokiCast.WinUI3.Services;
+using TokiCast.WinUI3.ViewModels;
 using Windows.ApplicationModel.DataTransfer;
 using WinRT.Interop;
 
-namespace P2PKiwi.WinUI3.Views;
+namespace TokiCast.WinUI3.Views;
 
 public sealed partial class HomePage : Page
 {
@@ -36,8 +36,8 @@ public sealed partial class HomePage : Page
             var item = await ScreenCaptureVideoSource.PickCaptureItemAsync(WindowNative.GetWindowHandle(App.MainWindow));
             if (item is null) return;
             var link = await _vm.StartSharingAsync(
-                ShareAudioCheck.IsChecked == true,
-                AllowControlCheck.IsChecked == true,
+                false,
+                false,
                 item);
             if (link is null) return;
             // 第一次开始分享默认同时复制链接。
@@ -96,7 +96,7 @@ public sealed partial class HomePage : Page
     /// <summary>点一条最近会话，一键重新加入（用存下的邀请链接）。</summary>
     private void RecentList_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is P2PKiwi.WinUI3.Models.RecentSession recent
+        if (e.ClickedItem is TokiCast.WinUI3.Models.RecentSession recent
             && !string.IsNullOrWhiteSpace(recent.InviteLink))
         {
             App.MainWindow?.NavigateToSession(recent.InviteLink);

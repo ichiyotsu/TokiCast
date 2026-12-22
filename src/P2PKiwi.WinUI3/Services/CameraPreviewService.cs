@@ -6,7 +6,7 @@ using Windows.Media.Capture;
 using Windows.Media.Capture.Frames;
 using Windows.Media.Devices;
 
-namespace P2PKiwi.WinUI3.Services;
+namespace TokiCast.WinUI3.Services;
 
 /// <summary>
 /// 本地摄像头预览。WinUI 3 没有 CaptureElement（那是 UWP 的控件），所以改走

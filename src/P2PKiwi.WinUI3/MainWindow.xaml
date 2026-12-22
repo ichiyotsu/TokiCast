@@ -1,5 +1,5 @@
 <Window
-    x:Class="P2PKiwi.WinUI3.MainWindow"
+    x:Class="TokiCast.WinUI3.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Microsoft.UI.Xaml.Controls"

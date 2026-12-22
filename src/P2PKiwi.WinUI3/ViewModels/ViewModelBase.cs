@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace P2PKiwi.WinUI3.ViewModels;
+namespace TokiCast.WinUI3.ViewModels;
 
 public abstract class ViewModelBase : INotifyPropertyChanged
 {

@@ -7,13 +7,13 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
-using P2PKiwi.WinUI3.Services;
-using P2PKiwi.WinUI3.ViewModels;
+using TokiCast.WinUI3.Services;
+using TokiCast.WinUI3.ViewModels;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 using Windows.UI;
 
-namespace P2PKiwi.WinUI3.Views;
+namespace TokiCast.WinUI3.Views;
 
 public sealed partial class SessionPage : Page
 {

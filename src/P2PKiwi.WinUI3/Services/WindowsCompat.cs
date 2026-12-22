@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation.Metadata;
 
-namespace P2PKiwi.WinUI3;
+namespace TokiCast.WinUI3;
 
 /// <summary>
 /// Win10 兼容层：UI 不变，只换底层实现。

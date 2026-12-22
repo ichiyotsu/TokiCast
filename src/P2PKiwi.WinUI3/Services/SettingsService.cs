@@ -1,27 +1,27 @@
 using System.IO;
 using System.Text.Json;
 
-namespace P2PKiwi.WinUI3.Services;
+namespace TokiCast.WinUI3.Services;
 
-/// <summary>应用设置：原版 p2p.kiwi 设置页（基本 / 媒体 / 高级）的全部字段，存本地，不上传。</summary>
+/// <summary>应用设置：本地偏好，存本地，不上传。</summary>
 public sealed class TokiCastSettings
 {
     // 基本
-    public string UserName { get; set; } = "Kiwi";
+    public string UserName { get; set; } = "TokiCast 用户";
     public string ForegroundColor { get; set; } = "#ffffff";
     public string BackgroundColor { get; set; } = "#0099ff";
     public string Language { get; set; } = "zh";
     // 媒体
     public string CameraDevice { get; set; } = "系统默认";
     public string MicrophoneDevice { get; set; } = "系统默认";
-    public bool MicOnConnect { get; set; } = true;
+    public bool MicOnConnect { get; set; }
     public bool RecordRemoteScreen { get; set; }
     public string Resolution { get; set; } = "1920 × 1080";
     public int FrameRate { get; set; } = 30;
     public int BitrateMbps { get; set; } = 8;
     // 高级
     public bool BonjourEnabled { get; set; }
-    public string BonjourUrl { get; set; } = "https://bonjour.p2p.kiwi";
+    public string BonjourUrl { get; set; } = "";
     public bool DebugLog { get; set; }
     public bool E2eeEnabled { get; set; } = true;
     public bool SFrameEnabled { get; set; } = true;
@@ -92,7 +92,7 @@ public static class AppSettings
     }
 }
 
-/// <summary>最近会话持久化：JSON 文件存本地数据目录，最多 10 条；点一条就能一键重新加入。</summary>
+/// <summary>最近会话持久化：JSON 文件存本地数据目录，最多 10 条。</summary>
 public static class RecentSessionStore
 {
     private const string FileName = "recent-sessions.json";
@@ -117,7 +117,7 @@ public static class RecentSessionStore
     {
         try
         {
-            var list = (await LoadAsync()).ToList();
+            var list = (await LoadAsync()).Select(x => x with { InviteLink = "" }).ToList();
             list.RemoveAll(x => x.RoomId == item.RoomId);
             list.Insert(0, item);
             if (list.Count > MaxItems) list.RemoveRange(MaxItems, list.Count - MaxItems);

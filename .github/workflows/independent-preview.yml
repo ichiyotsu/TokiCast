@@ -1,0 +1,32 @@
+name: TokiCast independent preview
+on:
+  push:
+    branches: [feature/tokicast-independent]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: microsoft/setup-msbuild@v2
+      - name: Test signaling
+        run: dotnet run --project tests/SignalingSmoke
+      - name: Build Windows preview
+        run: msbuild src/P2PKiwi.WinUI3/P2PKiwi.WinUI3.csproj /restore /p:Configuration=Debug /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:WindowsPackageType=None /p:WindowsAppSDKSelfContained=true /p:AppxPackageSigningEnabled=false
+      - name: Launch preview
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src/P2PKiwi.WinUI3/bin -Recurse -Filter P2PKiwi.WinUI3.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (!$exe) { throw "Missing desktop executable" }
+          $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
+          try {
+            $limit = (Get-Date).AddSeconds(30)
+            do { Start-Sleep -Seconds 1; $process.Refresh() } until ($process.HasExited -or $process.MainWindowHandle -ne 0 -or (Get-Date) -gt $limit)
+            if ($process.HasExited -or $process.MainWindowHandle -eq 0) { throw 'Desktop main window did not start' }
+            Write-Output "TokiCast main window started: $($process.MainWindowTitle)"
+          } finally { if (!$process.HasExited) { Stop-Process -Id $process.Id } }

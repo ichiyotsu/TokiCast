@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace P2PKiwi.WinUI3;
+namespace TokiCast.WinUI3;
 
 public partial class App : Application
 {

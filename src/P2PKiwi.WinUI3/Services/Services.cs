@@ -1,6 +1,6 @@
-using P2PKiwi.WinUI3.Models;
+using TokiCast.WinUI3.Models;
 
-namespace P2PKiwi.WinUI3.Services;
+namespace TokiCast.WinUI3.Services;
 
 /// <summary>房间管理：创建 / 加入 / 允许加入 / 离开。房间只在内存里，关闭即销毁，不存账号。</summary>
 public interface ISessionManager
@@ -34,7 +34,9 @@ public sealed class SessionManager : ISessionManager
         var name = AppSettings.Current.UserName;
         // 建 offer（等 ICE 收集完成，约 1~5 秒）再生成邀请链接；失败直接抛错，不造假会话。
         var rtc = new SIPSorceryWebRtcService();
-        var link = await rtc.CreateOfferAsync(roomId, options.CaptureItem);
+        string link;
+        try { link = await rtc.CreateOfferAsync(roomId, options.CaptureItem); }
+        catch { try { await rtc.CloseAsync(); } catch { } throw; }
         if (generation != _transportGeneration)
         {
             // 已被更新的调用取代：关掉这个 RTC 再退出，避免泄漏。
@@ -49,12 +51,16 @@ public sealed class SessionManager : ISessionManager
 
     public async Task<SessionInfo> JoinSessionAsync(string inviteLinkOrCode)
     {
+        if (SdpLink.Parse(inviteLinkOrCode).Kind != "o") throw new FormatException("加入需要对方的邀请凭据，不是回执。");
         var generation = ++_transportGeneration;
         await CloseCurrentTransportAsync();
         var name = AppSettings.Current.UserName;
         // 用邀请链接里的 offer 建 answer；只有 8 位码时 SdpLink.Parse 会抛错（需要完整链接）。
         var rtc = new SIPSorceryWebRtcService();
-        var (roomId, answerLink) = await rtc.CreateAnswerAsync(inviteLinkOrCode.Trim());
+        (string roomId, string answerLink) result;
+        try { result = await rtc.CreateAnswerAsync(inviteLinkOrCode.Trim()); }
+        catch { try { await rtc.CloseAsync(); } catch { } throw; }
+        var (roomId, answerLink) = result;
         if (generation != _transportGeneration)
         {
             try { await rtc.CloseAsync(); } catch { }
@@ -73,8 +79,11 @@ public sealed class SessionManager : ISessionManager
     /// <summary>主持方：粘贴加入方发回的 answer 链接，完成连接。</summary>
     public async Task CompleteSessionAsync(string answerLink)
     {
-        if (Rtc == null || _current == null)
+        if (Rtc == null || _current == null || !_current.IsHost)
             throw new InvalidOperationException("没有正在等待的分享，先点「开始分享」。");
+        var answer = SdpLink.Parse(answerLink);
+        if (answer.Kind != "a" || answer.RoomId != _current.RoomId)
+            throw new FormatException("这条加入回执不属于当前会话。");
         await Rtc.SetRemoteAnswerAsync(answerLink);
     }
 
@@ -83,15 +92,16 @@ public sealed class SessionManager : ISessionManager
         // 离开也算一次代次：进行中的 Create/Join 完成时会被判定为已取代，不再复活会话。
         _transportGeneration++;
         await CloseCurrentTransportAsync();
-        _current = null;
     }
 
     private async Task CloseCurrentTransportAsync()
     {
-        if (Rtc != null)
+        var previous = Rtc;
+        Rtc = null;
+        _current = null;
+        if (previous != null)
         {
-            try { await Rtc.CloseAsync(); } catch { }
-            Rtc = null;
+            try { await previous.CloseAsync(); } catch { }
         }
     }
 }

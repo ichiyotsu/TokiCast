@@ -2,12 +2,12 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using P2PKiwi.WinUI3.Services;
+using TokiCast.WinUI3.Services;
 using Windows.Devices.Enumeration;
 using Windows.Media.Devices;
 using Windows.UI;
 
-namespace P2PKiwi.WinUI3.Views;
+namespace TokiCast.WinUI3.Views;
 
 public sealed partial class SettingsPage : Page
 {
@@ -69,7 +69,7 @@ public sealed partial class SettingsPage : Page
     {
         var s = AppSettings.Current;
         s.UserName = UserNameBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(s.UserName)) s.UserName = "Kiwi";
+        if (string.IsNullOrWhiteSpace(s.UserName)) s.UserName = "TokiCast 用户";
         s.ForegroundColor = ForegroundBox.Text.Trim();
         s.BackgroundColor = BackgroundBox.Text.Trim();
         s.Language = LanguageBox.SelectedItem as string ?? "zh";

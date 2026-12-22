@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Data;
 
-namespace P2PKiwi.WinUI3.Views;
+namespace TokiCast.WinUI3.Views;
 
 /// <summary>true → 可见，false → 折叠（成员说话指示等小绑定用）。</summary>
 public sealed class BoolToVisibilityConverter : IValueConverter

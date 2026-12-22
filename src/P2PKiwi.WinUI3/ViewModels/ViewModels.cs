@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Dispatching;
-using P2PKiwi.WinUI3.Models;
-using P2PKiwi.WinUI3.Services;
+using TokiCast.WinUI3.Models;
+using TokiCast.WinUI3.Services;
 using Windows.Graphics.Capture;
 
-namespace P2PKiwi.WinUI3.ViewModels;
+namespace TokiCast.WinUI3.ViewModels;
 
 public sealed class HomeViewModel : ViewModelBase
 {
@@ -23,8 +23,8 @@ public sealed class HomeViewModel : ViewModelBase
         });
         // 来源名取系统选择器里挑的显示器/窗口名（最近会话标题用）。
         var sourceName = captureItem?.DisplayName ?? "屏幕分享";
-        RecentSessions.Insert(0, new RecentSession(RecentTitle(session.RoomId, sourceName), DateTime.Now.ToString("yyyy-MM-dd HH:mm"), session.InviteLink));
-        _ = RecentSessionStore.SaveAsync(new RecentSessionItem(session.RoomId, session.InviteLink, sourceName, DateTime.Now.ToString("yyyy-MM-dd HH:mm")));
+        RecentSessions.Insert(0, new RecentSession(RecentTitle(session.RoomId, sourceName), DateTime.Now.ToString("yyyy-MM-dd HH:mm"), ""));
+        _ = RecentSessionStore.SaveAsync(new RecentSessionItem(session.RoomId, "", sourceName, DateTime.Now.ToString("yyyy-MM-dd HH:mm")));
         return session.InviteLink;
     }
 
@@ -44,7 +44,7 @@ public sealed class HomeViewModel : ViewModelBase
         var stored = await RecentSessionStore.LoadAsync();
         RecentSessions.Clear();
         foreach (var item in stored)
-            RecentSessions.Add(new RecentSession(RecentTitle(item.RoomId, item.SourceName), item.CreatedAt, item.InviteLink));
+            RecentSessions.Add(new RecentSession(RecentTitle(item.RoomId, item.SourceName), item.CreatedAt, ""));
     }
 }
 
