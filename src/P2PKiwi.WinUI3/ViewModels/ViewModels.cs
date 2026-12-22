@@ -101,7 +101,7 @@ public sealed class SessionViewModel : ViewModelBase
     {
         var session = await _sessions.JoinSessionAsync(link);
         Participants.Clear();
-        foreach (var p in session.Participants) Participants.Add(p);
+        foreach (var p in session.Participants.Where(p => p.Id == "me")) Participants.Add(p);
         Messages.Add(new ChatMessage("系统", $"已加入房间 {session.RoomId}，正在建立点对点连接…", DateTime.Now));
         AnswerLink = session.AnswerLink;
         if (AnswerLink != null)
@@ -118,7 +118,7 @@ public sealed class SessionViewModel : ViewModelBase
         var session = _sessions.Current;
         if (session is null) return Task.FromResult(false);
         Participants.Clear();
-        foreach (var p in session.Participants) Participants.Add(p);
+        foreach (var p in session.Participants.Where(p => p.Id == "me")) Participants.Add(p);
         if (session.IsHost)
         {
             Messages.Add(new ChatMessage("系统", $"房间 {session.RoomId} 已创建，邀请链接已复制到剪贴板。把链接发给对方；对方发回 answer 链接后，粘贴到主页「发起投屏」里的 answer 框并点「允许加入」。", DateTime.Now));
@@ -155,12 +155,13 @@ public sealed class SessionViewModel : ViewModelBase
                     AnswerLink = null;
                     Messages.Add(new ChatMessage("系统", "点对点已接通。", DateTime.Now));
                     if (!Participants.Any(p => p.Id != "me"))
-                        Participants.Add(new Participant("peer", "对方", IsHost: false));
+                        Participants.Add(new Participant("peer", _sessions.Current?.IsHost == true ? "观看方" : "主持人", IsHost: _sessions.Current?.IsHost == false));
                     _ = AutoStartRecordingIfEnabledAsync();
                 }
-                else if (state == PeerConnectionState.Failed)
+                else if (state is PeerConnectionState.Disconnected or PeerConnectionState.Closed or PeerConnectionState.Failed)
                 {
-                    Messages.Add(new ChatMessage("系统", "点对点连接失败：双方网络可能都打不通（对称 NAT 需要 TURN）。", DateTime.Now));
+                    foreach (var peer in Participants.Where(p => p.Id != "me").ToArray()) Participants.Remove(peer);
+                    Messages.Add(new ChatMessage("系统", state == PeerConnectionState.Failed ? "点对点连接失败。" : "对方已断开。", DateTime.Now));
                 }
             });
         };
@@ -172,6 +173,7 @@ public sealed class SessionViewModel : ViewModelBase
         rtc.RemoteSpeakingLevelChanged += _remoteSpeakingHandler;
         rtc.ConnectionStateChanged += _connectionHandler;
         rtc.ErrorOccurred += _errorHandler;
+        if (rtc.IsConnected) _connectionHandler(PeerConnectionState.Connected);
     }
 
     /// <summary>离开会话页时取消对共享传输的订阅，避免旧页面/旧 VM 被传输事件拽住泄漏；下次进页会重新 WireRtc。</summary>

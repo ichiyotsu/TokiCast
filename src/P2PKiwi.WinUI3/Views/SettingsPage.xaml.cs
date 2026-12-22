@@ -50,9 +50,8 @@ public sealed partial class SettingsPage : Page
             var cameras = await DeviceInformation.FindAllAsync(MediaDevice.GetVideoCaptureSelector());
             foreach (var d in cameras)
                 if (!CameraBox.Items.Contains(d.Name)) CameraBox.Items.Add(d.Name);
-            var mics = await DeviceInformation.FindAllAsync(MediaDevice.GetAudioCaptureSelector());
-            foreach (var d in mics)
-                if (!MicrophoneBox.Items.Contains(d.Name)) MicrophoneBox.Items.Add(d.Name);
+            foreach (var mic in SIPSorceryWebRtcService.GetMicrophoneDevices())
+                if (!MicrophoneBox.Items.Contains(mic.Label)) MicrophoneBox.Items.Add(mic.Label);
             // 恢复上次保存的选中设备（列表里没有就留在“系统默认”）。
             if (CameraBox.Items.Contains(AppSettings.Current.CameraDevice))
                 CameraBox.SelectedItem = AppSettings.Current.CameraDevice;

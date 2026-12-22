@@ -18,12 +18,15 @@ public sealed class CameraPreviewService
     private MediaFrameReader? _reader;
     private SoftwareBitmapSource? _source;
     private DispatcherQueue? _dispatcher;
+    private int _frameQueued;
+    public string? LastError { get; private set; }
 
     public SoftwareBitmapSource? Source => _source;
 
     public async Task<bool> StartAsync(DispatcherQueue dispatcher, string? deviceName = null)
     {
         _dispatcher = dispatcher;
+        LastError = null;
         try
         {
             // 幂等清理旧实例：连调两次时旧的 _capture/_reader 不能直接被覆盖掉。
@@ -31,6 +34,7 @@ public sealed class CameraPreviewService
             var init = new MediaCaptureInitializationSettings
             {
                 StreamingCaptureMode = StreamingCaptureMode.Video,
+                MemoryPreference = MediaCaptureMemoryPreference.Cpu,
             };
             if (!string.IsNullOrWhiteSpace(deviceName) && deviceName != "系统默认")
             {
@@ -48,14 +52,18 @@ public sealed class CameraPreviewService
                 await StopAsync();
                 return false;
             }
+            _source = new SoftwareBitmapSource();
             _reader = await _capture.CreateFrameReaderAsync(frameSource);
             _reader.FrameArrived += OnFrameArrived;
-            await _reader.StartAsync();
-            _source = new SoftwareBitmapSource();
+            var start = await _reader.StartAsync();
+            if (start != MediaFrameReaderStartStatus.Success)
+                throw new InvalidOperationException($"摄像头无法开始读取视频：{start}");
+
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            LastError = ex is UnauthorizedAccessException ? "Windows 拒绝相机权限，请在隐私设置中允许桌面应用访问摄像头。" : ex.Message;
             await StopAsync();
             return false;
         }
@@ -69,18 +77,27 @@ public sealed class CameraPreviewService
             var bitmap = frame?.VideoMediaFrame?.SoftwareBitmap;
             if (bitmap is null) return;
             // 永远转一份副本：原帧随 frame 释放而失效，副本在画完后由 UI 线程释放。
-            var copy = SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8);
+            if (Interlocked.Exchange(ref _frameQueued, 1) != 0) return;
+            SoftwareBitmap copy;
+            try { copy = SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore); }
+            catch { Interlocked.Exchange(ref _frameQueued, 0); return; }
             var source = _source;
             var dispatcher = _dispatcher;
             if (source is null || dispatcher is null)
             {
                 copy.Dispose();
+                Interlocked.Exchange(ref _frameQueued, 0);
                 return;
             }
-            _ = dispatcher.TryEnqueue(async () =>
+            if (!dispatcher.TryEnqueue(async () =>
             {
-                try { await source.SetBitmapAsync(copy); } catch { } finally { copy.Dispose(); }
-            });
+                try { if (_source == source) await source.SetBitmapAsync(copy); } catch { }
+                finally { copy.Dispose(); Interlocked.Exchange(ref _frameQueued, 0); }
+            }))
+            {
+                copy.Dispose();
+                Interlocked.Exchange(ref _frameQueued, 0);
+            }
         }
         catch
         {

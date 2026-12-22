@@ -52,13 +52,19 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     private RTCPeerConnection? _pc;
     private WindowsAudioEndPoint? _audio;
     private FFmpegVideoEndPoint? _videoSink;
+    private int _videoFailureReported;
     private ScreenCaptureVideoSource? _screenSource;
     private RTCDataChannel? _chatChannel;
     private RTCDataChannel? _cursorChannel;
     private FileStream? _recordingStream;
     private readonly object _recordingLock = new();
     private string? _roomId;
-    private bool _micMuted;
+    private bool _micMuted = true;
+    private bool _audioStarted;
+    private readonly SemaphoreSlim _micGate = new(1, 1);
+    private bool _receivesScreen;
+    private bool _syntheticVideo;
+    private bool _syntheticSender;
     private bool _closed;
     private readonly bool _localDataOnly;
 
@@ -80,10 +86,11 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     }
 
 #if DEBUG
-    internal SIPSorceryWebRtcService(bool localDataOnly)
+    internal SIPSorceryWebRtcService(bool localDataOnly, bool syntheticVideo = false)
     {
         if (!localDataOnly) throw new ArgumentException(nameof(localDataOnly));
         _localDataOnly = true;
+        _syntheticVideo = syntheticVideo;
         _iceServers = new List<RTCIceServer>();
     }
 #endif
@@ -92,6 +99,7 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     public async Task<string> CreateOfferAsync(string roomId, GraphicsCaptureItem? captureItem)
     {
         _roomId = roomId;
+        _syntheticSender = _syntheticVideo;
         CreatePeerConnection(isHost: true);
         await CreateChannelsAsync();
         if (captureItem != null)
@@ -174,10 +182,24 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
 
     public async Task SetMicMutedAsync(bool muted)
     {
-        _micMuted = muted;
-        if (_audio == null) return;
-        if (muted) await _audio.PauseAudio();
-        else await _audio.ResumeAudio();
+        await _micGate.WaitAsync();
+        try
+        {
+            if (_closed || _audio == null) return;
+            if (muted)
+            {
+                _micMuted = true;
+                if (_audioStarted) await _audio.PauseAudio();
+            }
+            else
+            {
+                if (_audioStarted) await _audio.ResumeAudio();
+                else { await _audio.StartAudio(); _audioStarted = true; }
+                _micMuted = false;
+            }
+        }
+        catch (Exception ex) { _micMuted = true; ErrorOccurred?.Invoke($"麦克风无法启动。请检查 Windows 隐私授权与设备连接：{ex.Message}"); }
+        finally { _micGate.Release(); }
     }
 
     /// <summary>录制远端屏幕：编码帧直写 .h264 Annex B 基础流（VLC 可播），不重编码。</summary>
@@ -271,15 +293,20 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
             if (formats.Count > 0) _screenSource?.SetVideoSourceFormat(formats[0]);
         };
 
-        if (_localDataOnly) return;
+        if (_localDataOnly && !_syntheticVideo) return;
 
         // 音轨双向；视频轨：主持方只发，加入方只收。
-        _pc.addTrack(new MediaStreamTrack(new List<AudioFormat> { OpusFormat }, MediaStreamStatusEnum.SendRecv));
+        if (!_localDataOnly) _pc.addTrack(new MediaStreamTrack(new List<AudioFormat> { OpusFormat }, MediaStreamStatusEnum.SendRecv));
         _pc.addTrack(new MediaStreamTrack(new List<VideoFormat> { H264Format },
             isHost ? MediaStreamStatusEnum.SendOnly : MediaStreamStatusEnum.RecvOnly));
 
-        SetupAudio();
-        SetupVideoReceive();
+        if (!_localDataOnly)
+        {
+            try { SetupAudio(); }
+            catch (Exception ex) { ErrorOccurred?.Invoke($"音频设备不可用：{ex.Message}"); }
+        }
+        _receivesScreen = !isHost;
+        if (_receivesScreen) SetupVideoReceive();
 
     }
 
@@ -315,7 +342,7 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
         // 不是 RTP 时间戳单位——这里用 OnAudioSourceEncodedFrameReady 的 DurationMilliSeconds 换算（48kHz 下 20ms=960）。
         _audio.OnAudioSourceEncodedFrameReady += frame =>
         {
-            if (_pc == null || _closed) return;
+            if (_pc == null || _closed || _micMuted) return;
             _pc.SendAudio((uint)(frame.DurationMilliSeconds * 48), frame.EncodedAudio);
             var pcm = _audioEncoder.DecodeAudio(frame.EncodedAudio, frame.AudioFormat);
             LocalSpeakingLevelChanged?.Invoke(Rms16(pcm));
@@ -338,10 +365,8 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
         if (_audio == null) return;
         try
         {
-            await _audio.StartAudio();
             await _audio.StartAudioSink();
-            _micMuted = !AppSettings.Current.MicOnConnect;
-            if (_micMuted) await _audio.PauseAudio();
+            if (AppSettings.Current.MicOnConnect) await SetMicMutedAsync(false);
         }
         catch (Exception ex)
         {
@@ -351,10 +376,18 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
 
     private void SetupVideoReceive()
     {
-        _videoSink = new FFmpegVideoEndPoint(new Dictionary<string, string>());
+        EnsureFFmpegRootPath();
+        try { _videoSink = new FFmpegVideoEndPoint(new Dictionary<string, string>()); }
+        catch (Exception ex) { ErrorOccurred?.Invoke($"无法加载视频解码器：{ex.Message}"); return; }
         _pc!.OnVideoFrameReceived += (remote, timestamp, payload, format) =>
         {
-            _videoSink?.GotVideoFrame(remote, timestamp, payload, format);
+            try { _videoSink?.GotVideoFrame(remote, timestamp, payload, format); }
+            catch (Exception ex)
+            {
+                if (Interlocked.Exchange(ref _videoFailureReported, 1) == 0)
+                    ErrorOccurred?.Invoke($"视频解码失败：{ex.Message}");
+                return;
+            }
             if (format.Codec == VideoCodecsEnum.H264)
             {
                 lock (_recordingLock)
@@ -390,8 +423,9 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
     private async Task StartScreenShareAsync(GraphicsCaptureItem item)
     {
         var encoder = CreateVideoEncoder();
-        _screenSource = new ScreenCaptureVideoSource(encoder, item);
-        _screenSource.OnVideoSourceEncodedSample += _pc!.SendVideo;
+        _screenSource = new ScreenCaptureVideoSource(encoder, item, () => IsConnected && !_closed);
+        _screenSource.OnVideoSourceEncodedSample += (duration, frame) => { if (IsConnected && !_closed) _pc?.SendVideo(duration, frame); };
+        _screenSource.OnVideoSourceError += message => ErrorOccurred?.Invoke(message);
         await _screenSource.StartVideo();
     }
 
@@ -523,17 +557,41 @@ public sealed class SIPSorceryWebRtcService : IWebRtcService
         return bgra;
     }
 
+    internal static IReadOnlyList<(int Id, string Label)> GetMicrophoneDevices()
+    {
+        var devices = new List<(int, string)>();
+        try
+        {
+            for (var i = 0; i < WaveIn.DeviceCount; i++)
+                devices.Add((i, $"{WaveIn.GetCapabilities(i).ProductName} · {i + 1}"));
+        }
+        catch { }
+        return devices;
+    }
+
     private static int FindInputDeviceIndex(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name == "系统默认") return -1;
-        try
-        {
-            for (int i = 0; i < WaveIn.DeviceCount; i++)
-                if (WaveIn.GetCapabilities(i).ProductName.Contains(name, StringComparison.OrdinalIgnoreCase)) return i;
-        }
-        catch { }
+        foreach (var device in GetMicrophoneDevices())
+            if (device.Label.Equals(name, StringComparison.OrdinalIgnoreCase)) return device.Id;
         return -1;
     }
+
+#if DEBUG
+    internal void SendSyntheticFrame()
+    {
+        if (!_syntheticSender || !IsConnected || _pc == null) return;
+        var encoder = CreateVideoEncoder();
+        var pixels = new byte[96 * 64 * 3];
+        for (var i = 0; i < pixels.Length; i += 3) { pixels[i] = 32; pixels[i + 1] = 176; pixels[i + 2] = 72; }
+        for (var i = 0; i < 12; i++)
+        {
+            var payload = encoder.EncodeVideo(96, 64, pixels, VideoPixelFormatsEnum.Bgr, VideoCodecsEnum.H264);
+            if (payload?.Length > 0) _pc.SendVideo(3000, payload);
+        }
+        (encoder as IDisposable)?.Dispose();
+    }
+#endif
 
     /// <summary>设置里的 STUN/TURN 转 ICE 服务器。先认裸 URL（stun:/turn:/turns: 开头），再试 JSON；都失败回退默认 STUN。</summary>
     private static List<RTCIceServer> IceServersFromSettings()
@@ -632,6 +690,7 @@ public sealed class ScreenCaptureVideoSource : IVideoSource
 {
     private readonly IVideoEncoder _encoder;
     private readonly GraphicsCaptureItem _item;
+    private readonly Func<bool> _canEncode;
     private CanvasDevice? _device;
     private Direct3D11CaptureFramePool? _framePool;
     private GraphicsCaptureSession? _session;
@@ -645,10 +704,11 @@ public sealed class ScreenCaptureVideoSource : IVideoSource
     private int _targetHeight;
     private VideoFormat _format = new(VideoCodecsEnum.H264, 100, 90000, "packetization-mode=1;profile-level-id=42e01f;level-asymmetry-allowed=1");
 
-    public ScreenCaptureVideoSource(IVideoEncoder encoder, GraphicsCaptureItem item)
+    public ScreenCaptureVideoSource(IVideoEncoder encoder, GraphicsCaptureItem item, Func<bool> canEncode)
     {
         _encoder = encoder;
         _item = item;
+        _canEncode = canEncode;
     }
 
     public event EncodedSampleDelegate? OnVideoSourceEncodedSample;
@@ -717,7 +777,7 @@ public sealed class ScreenCaptureVideoSource : IVideoSource
         {
             frame = sender.TryGetNextFrame();
             var device = _device;
-            if (frame == null || device == null) return;
+            if (frame == null || device == null || !_canEncode()) return;
             var size = frame.ContentSize;
             if (size.Width <= 0 || size.Height <= 0) return;
             using var bitmap = CanvasBitmap.CreateFromDirect3D11Surface(device, frame.Surface);

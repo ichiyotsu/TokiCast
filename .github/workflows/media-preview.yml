@@ -1,0 +1,61 @@
+name: TokiCast media preview
+on:
+  push:
+    branches: [feature/cast-media-test1]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: microsoft/setup-msbuild@v2
+      - name: Test signaling
+        run: dotnet run --project tests/SignalingSmoke
+      - name: Build Windows preview
+        run: msbuild src/P2PKiwi.WinUI3/P2PKiwi.WinUI3.csproj /restore /p:Configuration=Debug /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:WindowsPackageType=None /p:WindowsAppSDKSelfContained=true /p:AppxPackageSigningEnabled=false
+      - name: Launch preview
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src/P2PKiwi.WinUI3/bin -Recurse -Filter P2PKiwi.WinUI3.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (!$exe) { throw "Missing desktop executable" }
+          $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
+          try {
+            $limit = (Get-Date).AddSeconds(30)
+            do { Start-Sleep -Seconds 1; $process.Refresh() } until ($process.HasExited -or $process.MainWindowHandle -ne 0 -or (Get-Date) -gt $limit)
+            if ($process.HasExited -or $process.MainWindowHandle -eq 0) { throw 'Desktop main window did not start' }
+            Write-Output "TokiCast main window started: $($process.MainWindowTitle)"
+          } finally { if (!$process.HasExited) { Stop-Process -Id $process.Id } }
+      - name: Verify pinned video runtime for CI only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-ChildItem src/P2PKiwi.WinUI3/bin -Recurse -Filter P2PKiwi.WinUI3.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg-7.1-ci.zip'
+          $uri = 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-07-31-14-10/ffmpeg-n7.1.5-12-g1fdbca85aa-win64-gpl-shared-7.1.zip'
+          & curl.exe -fsSL --max-time 150 $uri --output $zip
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg runtime download failed' }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne '3e61e96b44bce30f0fad9fc31955be7fe4d6690d6a5a2b65c62494e262f8369e') { throw 'FFmpeg integrity check failed' }
+          $ff = Join-Path $env:RUNNER_TEMP ffmpeg-screen-smoke
+          Expand-Archive -LiteralPath $zip -DestinationPath $ff
+          foreach ($name in 'avcodec-61.dll','avformat-61.dll','avutil-59.dll','swscale-8.dll','swresample-5.dll') {
+            $dll = Get-ChildItem $ff -Recurse -Filter $name | Select-Object -First 1
+            if (!$dll) { throw "Missing $name" }
+            Copy-Item -LiteralPath $dll.FullName -Destination $exe.DirectoryName
+          }
+      - name: Two-peer local H.264 and data smoke
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src/P2PKiwi.WinUI3/bin -Recurse -Filter P2PKiwi.WinUI3.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $env:TOKICAST_CI_SYNTHETIC_VIDEO = "1"
+          $env:TOKICAST_CI_LOCAL_DATA_RESULT = Join-Path $env:RUNNER_TEMP 'local-data-result.txt'
+          $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
+          try {
+            if (!$process.WaitForExit(60000)) { throw 'Local transport test timed out' }
+            Get-Content $env:TOKICAST_CI_LOCAL_DATA_RESULT
+            if ($process.ExitCode -ne 0) { throw 'Local transport test failed' }
+          } finally { if (!$process.HasExited) { Stop-Process -Id $process.Id } }

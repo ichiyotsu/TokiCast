@@ -264,7 +264,7 @@ public sealed partial class SessionPage : Page
         }
         else
         {
-            CameraPlaceholder.Text = "摄像头不可用";
+            CameraPlaceholder.Text = _cameraPreview.LastError ?? "没有可用的摄像头画面";
             CameraPiP.Visibility = Visibility.Visible;
         }
     }

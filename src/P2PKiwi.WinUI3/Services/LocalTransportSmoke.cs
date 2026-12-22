@@ -26,8 +26,11 @@ internal static class LocalTransportSmoke
     internal static async Task RunAsync()
     {
         const string room = "a1b2c3d4";
-        var host = new SIPSorceryWebRtcService(localDataOnly: true);
-        var guest = new SIPSorceryWebRtcService(localDataOnly: true);
+        var video = Environment.GetEnvironmentVariable("TOKICAST_CI_SYNTHETIC_VIDEO") == "1";
+        var host = new SIPSorceryWebRtcService(localDataOnly: true, syntheticVideo: video);
+        var guest = new SIPSorceryWebRtcService(localDataOnly: true, syntheticVideo: video);
+        var frame = new TaskCompletionSource<(int, int, int)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        guest.RemoteVideoFrameReceived += (pixels,w,h) => frame.TrySetResult((w,h,pixels.Length));
         var fromHost = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var fromGuest = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var cursor = new TaskCompletionSource<(double,double)>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -56,6 +59,12 @@ internal static class LocalTransportSmoke
                 !fromGuest.Task.IsCompletedSuccessfully || fromGuest.Task.Result != "guest-样本" ||
                 !cursor.Task.IsCompletedSuccessfully || cursor.Task.Result != (0.25, 0.75))
                 throw new InvalidOperationException("Synthetic messages or cursor data were not exchanged correctly.");
+            if (video)
+            {
+                host.SendSyntheticFrame();
+                if (await frame.Task.WaitAsync(TimeSpan.FromSeconds(10)) != (96,64,96*64*4))
+                    throw new InvalidOperationException("Synthetic H.264 frame had invalid dimensions.");
+            }
         }
         finally
         {
