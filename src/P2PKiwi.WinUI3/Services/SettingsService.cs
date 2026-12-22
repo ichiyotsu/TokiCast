@@ -23,8 +23,8 @@ public sealed class TokiCastSettings
     public bool BonjourEnabled { get; set; }
     public string BonjourUrl { get; set; } = "";
     public bool DebugLog { get; set; }
-    public bool E2eeEnabled { get; set; } = true;
-    public bool SFrameEnabled { get; set; } = true;
+    public bool E2eeEnabled { get; set; }
+    public bool SFrameEnabled { get; set; }
     public string StunTurnJson { get; set; } = "{\"urls\":\"stun:stun.l.google.com:19302\"}";
 }
 

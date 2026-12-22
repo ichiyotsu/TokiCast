@@ -11,7 +11,7 @@
                 <ScrollViewer Padding="16">
                     <StackPanel Spacing="12" MaxWidth="600" HorizontalAlignment="Stretch">
                         <TextBox x:Name="UserNameBox" Header="用户名" Text="TokiCast 用户" />
-                        <TextBox x:Name="ForegroundBox" Header="前景色" Text="#ffffff"
+                        <TextBox x:Name="ForegroundBox" Header="远端光标颜色" Text="#ffffff"
                                  TextChanged="ForegroundBox_TextChanged" />
                         <Border x:Name="ForegroundPreview" Width="48" Height="24" CornerRadius="4"
                                 HorizontalAlignment="Left" Background="White" />
@@ -70,14 +70,17 @@
                         <TextBox x:Name="BonjourUrlBox" Visibility="Collapsed" Header="Bonjour 服务器 URL（未实现）"
                                  Text="" IsEnabled="False" />
                         <CheckBox x:Name="DebugLogBox" Visibility="Collapsed" Content="启用调试日志（未实现）" IsEnabled="False" />
-                        <CheckBox x:Name="E2eeBox" Content="端到端加密" IsChecked="True" />
-                        <CheckBox x:Name="SFrameBox" Content="加密媒体（SFrame）" IsChecked="True" />
+                        <CheckBox x:Name="E2eeBox" Visibility="Collapsed" IsEnabled="False" Content="端到端加密" IsChecked="True" />
+                        <CheckBox x:Name="SFrameBox" Visibility="Collapsed" IsEnabled="False" Content="加密媒体（SFrame）" IsChecked="True" />
+                        <InfoBar IsOpen="True" IsClosable="False" Severity="Informational"
+                                 Title="传输与设备"
+                                 Message="本预览使用 WebRTC 传输保护；未提供额外的 MLS/SFrame 功能。" />
                         <TextBox x:Name="StunTurnBox" Header="STUN/TURN 服务器（每行一个地址或 JSON 对象）"
                                  TextWrapping="Wrap" AcceptsReturn="True" MinHeight="80" />
                         <TextBlock x:Name="StunTurnHint" Visibility="Collapsed"
                                    Text="解析失败，已用默认 STUN 服务器（stun:stun.l.google.com:19302）。请检查格式：每行一个 stun:/turn:/turns: 地址，或一个 JSON 对象。"
                                    TextWrapping="Wrap" FontSize="12" Foreground="OrangeRed" />
-                        <TextBlock Text="STUN / TURN 只交换 ICE 连通信息，不转发聊天与媒体密钥。"
+                        <TextBlock Text="STUN 帮助寻找直连路径；启用 TURN 时，服务器可能中继 WebRTC 流量。"
                                    TextWrapping="Wrap" FontSize="12"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <Button Content="保存" Style="{StaticResource AccentButtonStyle}" Click="Save_Click" />
